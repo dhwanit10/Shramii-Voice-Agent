@@ -2,6 +2,7 @@
 
 import threading
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from typing import Any
@@ -10,11 +11,16 @@ from uuid import UUID
 import langsmith
 import psycopg
 import pytest
+from langchain_core.language_models import FakeListChatModel
+from langsmith import agent_address
+from pydantic import SecretStr
 
+from app import config
 from app.config import get_settings
 from app.db import outbox, seed
 from app.db.common import DatabaseUnavailableError
 from app.graph.nodes import detail_agent
+from app.rag import answer
 from app.schemas import CustomerInput, CustomerTurn, InputType, Intent, RagResult
 from app.services import extraction, handoffs, queries
 from app.simulation import batch, runner
@@ -195,6 +201,72 @@ def test_a_scripted_call_is_one_trace(ai: StubAI, monkeypatch: pytest.MonkeyPatc
     names = [run.get("name") for run in client.seen.values()]
     assert names.count("call_workflow") == 3  # The start and two replies.
     assert "scheduling_tool" in names
+
+
+@pytest.fixture
+def agent_variables(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Send traces to an agent, although an old project is still set."""
+    settings = get_settings().model_copy(
+        update={
+            "langsmith_tracing": True,
+            "langsmith_api_key": SecretStr("fake"),
+            "langsmith_agent_id": "voice-agent",
+            "langsmith_agent_environment": "local",
+        }
+    )
+    with monkeypatch.context() as patch:
+        for name in ("LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_ENDPOINT"):
+            patch.setenv(name, "")
+        for name in (*config.AGENT_VARIABLES, *config.PROJECT_VARIABLES, "LANGSMITH_WORKSPACE_ID"):
+            patch.setenv(name, "old-value")
+        assert config.export_langsmith_environment(settings)
+        yield
+    config._forget_langsmith_values()
+
+
+@pytest.mark.usefixtures("agent_variables")
+@pytest.mark.parametrize("scripted", [True, False])
+def test_every_run_has_the_thread_id_and_goes_to_the_agent(
+    scripted: bool, ai: StubAI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def ask_fake_model(text: str, **_: Any) -> CustomerTurn:
+        FakeListChatModel(responses=["ok"]).invoke(text)  # A model run inside a node
+        return turn(Intent.ASK_QUESTION, customer_question="How much is it?")
+
+    def no_index() -> None:
+        raise RuntimeError("No index in this test.")
+
+    monkeypatch.setattr(extraction, "extract_turn", ask_fake_model)
+    # The real function, which LangSmith traces with its own decorator and not through LangChain.
+    monkeypatch.setattr("app.rag.answer_question", answer.answer_question)
+    monkeypatch.setattr(answer, "open_index", no_index)
+
+    client = FakeClient()
+    script = [key("1"), speech("How much is it?")]
+    with langsmith.tracing_context(enabled=True, client=client):
+        if scripted:
+            view = runner.run_scripted_call("C108", script)
+        else:
+            view = runner.start_call("C108")
+            for item in script:
+                view = runner.send_input(view.call_id, item)
+
+    runs = [run for run in client.seen.values() if "name" in run]
+    names = {run["name"] for run in runs}
+    assert {"call_workflow", "detail_agent", "FakeListChatModel", "search_knowledge"} <= names
+    assert ("Call to C108" in names) is scripted
+    expected = {
+        "thread_id": view.call_id,
+        "call_id": view.call_id,
+        "customer_id": "C108",
+        "gemini_model": get_settings().gemini_model,
+    }
+    for run in runs:
+        metadata = run["extra"]["metadata"]
+        assert {name: metadata.get(name) for name in expected} == expected, run["name"]
+        assert "00000" not in str(metadata)  # Every demo phone number contains this.
+        assert run["address"] == agent_address("voice-agent", "local"), run["name"]
+        assert run.get("session_name") is None and run.get("project_name") is None
 
 
 # --- Batch -----------------------------------------------------------------------------------

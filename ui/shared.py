@@ -173,11 +173,16 @@ def _banners(system: SystemStatus, uses_ai: bool) -> None:
         c.banner(
             "info",
             "Tracing is off",
-            "Calls work without it. To record them, set LANGSMITH_API_KEY and LANGSMITH_TRACING.",
+            f"Calls work without it. {system.tracing_problem}"
+            if system.tracing_problem
+            else "Calls work without it. To record them, set LANGSMITH_API_KEY and "
+            "LANGSMITH_TRACING.",
         )
     elif uses_ai:
         c.banner(
-            "success", "Tracing is on", f"Runs are saved in LangSmith as {system.tracing_project}."
+            "success",
+            "Tracing is on",
+            f"Runs are saved in LangSmith under {system.tracing_destination}.",
         )
     if not (system.postgres.ok and system.mongo.ok):
         _watch(system.postgres.ok, system.mongo.ok)

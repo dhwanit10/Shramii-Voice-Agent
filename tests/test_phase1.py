@@ -3,10 +3,12 @@
 import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import psycopg
 import pytest
 from langgraph.checkpoint.postgres import PostgresSaver
+from langsmith.address import agent_address, resolve_destination
 from pydantic import ValidationError
 from pymongo.errors import ServerSelectionTimeoutError
 from sqlalchemy import text
@@ -86,18 +88,105 @@ def test_missing_password_names_the_variable() -> None:
         settings.sqlalchemy_url()
 
 
-def test_langsmith_is_exported_only_with_tracing_and_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("TRACING", "API_KEY", "PROJECT", "ENDPOINT"):
-        monkeypatch.setenv(f"LANGSMITH_{name}", "")
+LANGSMITH_VARIABLES = (
+    "LANGSMITH_TRACING",
+    "LANGSMITH_API_KEY",
+    "LANGSMITH_ENDPOINT",
+    "LANGSMITH_WORKSPACE_ID",
+    *config.AGENT_VARIABLES,
+    *config.PROJECT_VARIABLES,
+)
 
-    without_key = Settings.model_validate({"langsmith_tracing": True, "langsmith_api_key": None})
-    assert config.export_langsmith_environment(without_key) is False
+
+@pytest.fixture
+def langsmith_variables(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give every variable an old value, and restore the real ones after the test."""
+    with monkeypatch.context() as patch:
+        for name in LANGSMITH_VARIABLES:
+            patch.setenv(name, "")
+        for name in config.PROJECT_VARIABLES:
+            patch.setenv(name, "old-project")
+        yield
+    config._forget_langsmith_values()
+
+
+def langsmith_settings(**changes: object) -> Settings:
+    """Settings that never use the LangSmith values of the real .env file."""
+    values = {
+        "langsmith_tracing": True,
+        "langsmith_api_key": "fake",
+        "langsmith_project": "demo",
+        "langsmith_agent_id": None,
+        "langsmith_agent_environment": None,
+        "langsmith_workspace_id": None,
+    }
+    return Settings.model_validate(values | changes)
+
+
+@pytest.mark.usefixtures("langsmith_variables")
+def test_langsmith_is_exported_only_with_tracing_and_a_key() -> None:
+    assert config.export_langsmith_environment(langsmith_settings(langsmith_api_key=None)) is False
     assert os.environ["LANGSMITH_TRACING"] == "false"
 
-    with_key = Settings.model_validate({"langsmith_tracing": True, "langsmith_api_key": "fake"})
-    assert config.export_langsmith_environment(with_key) is True
+    assert config.export_langsmith_environment(langsmith_settings()) is True
     assert os.environ["LANGSMITH_TRACING"] == "true"
     assert os.environ["LANGSMITH_API_KEY"] == "fake"
+    assert resolve_destination() == ("demo", None)
+
+
+@pytest.mark.usefixtures("langsmith_variables")
+def test_an_agent_replaces_every_project_variable() -> None:
+    # LangSmith has already read and remembered the old project here.
+    assert resolve_destination() == ("old-project", None)
+    settings = langsmith_settings(
+        langsmith_agent_id="voice-agent",
+        langsmith_agent_environment="Local",
+        langsmith_workspace_id="workspace-1",
+    )
+    assert config.export_langsmith_environment(settings) is True
+    assert not set(config.PROJECT_VARIABLES) & set(os.environ)
+    assert os.environ["LANGSMITH_AGENT_ID"] == "voice-agent"
+    assert os.environ["LANGSMITH_AGENT_ENVIRONMENT"] == "local"
+    assert os.environ["LANGSMITH_WORKSPACE_ID"] == "workspace-1"
+    # The SDK itself accepts this environment and sees no conflict.
+    assert resolve_destination() == (None, agent_address("voice-agent", "local"))
+    assert settings.langsmith_destination == "agent voice-agent (local)"
+
+
+@pytest.mark.usefixtures("langsmith_variables")
+@pytest.mark.parametrize(
+    "agent_id, environment, message",
+    [
+        ("voice-agent", None, "LANGSMITH_AGENT_ENVIRONMENT is not"),
+        (None, "local", "LANGSMITH_AGENT_ID is not"),
+        ("Voice Agent", "local", "LANGSMITH_AGENT_ID must be"),
+        ("voice-agent", "laptop", "LANGSMITH_AGENT_ENVIRONMENT must be one of"),
+    ],
+)
+def test_wrong_agent_settings_only_turn_tracing_off(
+    agent_id: str | None, environment: str | None, message: str
+) -> None:
+    settings = langsmith_settings(
+        langsmith_agent_id=agent_id, langsmith_agent_environment=environment
+    )
+    assert message in (settings.langsmith_agent_problem or "")
+    assert settings.tracing_enabled is False
+    assert config.export_langsmith_environment(settings) is False
+    assert os.environ["LANGSMITH_TRACING"] == "false"
+
+
+@pytest.mark.usefixtures("langsmith_variables")
+def test_empty_agent_values_count_as_not_set(tmp_path: Path) -> None:
+    env_file = tmp_path / "example.env"
+    env_file.write_text(
+        "LANGSMITH_AGENT_ID=\nLANGSMITH_AGENT_ENVIRONMENT=\nLANGSMITH_WORKSPACE_ID=\n",
+        encoding="utf-8",
+    )
+    settings = Settings(_env_file=env_file)
+    assert settings.langsmith_agent_id is None
+    assert settings.langsmith_workspace_id is None
+    assert settings.langsmith_agent is None
+    assert settings.langsmith_agent_problem is None
 
 
 def test_reset_refuses_other_database_names(

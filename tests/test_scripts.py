@@ -33,6 +33,9 @@ def settings(**changes: Any) -> Settings:
         "langsmith_tracing": True,
         "langsmith_api_key": "fake",
         "langsmith_project": "demo",
+        "langsmith_agent_id": None,
+        "langsmith_agent_environment": None,
+        "langsmith_workspace_id": None,
     }
     return Settings.model_validate(values | changes)
 
@@ -204,6 +207,8 @@ class FakeLangSmith:
     def __init__(self, names: list[str]) -> None:
         self.names, self.searches = names, 0
         self.shared: list[str] = []
+        self.looked_up: list[str] = []
+        self.sessions = SimpleNamespace(resolve=self.resolve)
         self.runs = SimpleNamespace(
             query=self.query,
             get_url=self.get_url,
@@ -215,7 +220,12 @@ class FakeLangSmith:
         pass
 
     async def aread_project(self, *, project_name: str) -> SimpleNamespace:
+        self.looked_up.append(project_name)
         return SimpleNamespace(id="project-1")
+
+    async def resolve(self, *, kind: str, id: str, environment: str) -> SimpleNamespace:
+        self.looked_up.append(f"{kind} {id} {environment}")
+        return SimpleNamespace(session_id="agent-project")
 
     async def query(self, **_: object) -> AsyncIterator[SimpleNamespace]:
         self.searches += 1
@@ -279,6 +289,28 @@ def test_recording_makes_nothing_public(
     assert "https://private/id of one" in page
     assert page.count("Public link: not shared") == 2
     assert langsmith.shared == []
+
+
+def test_the_agent_address_is_used_to_find_the_traces(
+    langsmith: FakeLangSmith, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_record_traces(monkeypatch)
+    changed = settings(langsmith_agent_id="voice-agent", langsmith_agent_environment="local")
+    monkeypatch.setattr(record_traces, "get_settings", lambda: changed)
+    assert run_record_traces(monkeypatch) == 0
+    assert langsmith.looked_up == ["demo", "AGENT voice-agent LOCAL"]
+    recording = record_traces.load_recording()
+    assert recording is not None and recording.project_id == "agent-project"
+
+
+def test_half_an_agent_address_is_explained(
+    langsmith: FakeLangSmith, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    changed = settings(langsmith_agent_id="voice-agent")
+    monkeypatch.setattr(record_traces, "get_settings", lambda: changed)
+    forbid_new_calls(monkeypatch)
+    assert run_record_traces(monkeypatch) == 1
+    assert "LANGSMITH_AGENT_ENVIRONMENT is not" in capsys.readouterr().err
 
 
 def test_share_publishes_the_recorded_traces_without_new_calls(
@@ -380,7 +412,7 @@ def test_trace_that_never_appears_is_reported(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(record_traces, "WAIT_SECONDS", 0)
     client = cast(Client, FakeLangSmith([]))
     with pytest.raises(record_traces.TraceError, match="did not appear"):
-        asyncio.run(record_traces.find_traces(client, "demo", new_traces(), datetime.now(UTC)))
+        asyncio.run(record_traces.find_traces(client, settings(), new_traces(), datetime.now(UTC)))
 
 
 # --- export_diagram --------------------------------------------------------------------------

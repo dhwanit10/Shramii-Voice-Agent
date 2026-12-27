@@ -87,7 +87,7 @@ class World:
             mongo=HealthStatus(True, "ok"),
             google_ready=True,
             tracing_on=True,
-            tracing_project="test-project",
+            tracing_destination="agent test-agent (local)",
             service_date=DAY,
             expected_date=DAY,
         )
@@ -433,12 +433,20 @@ def test_missing_key_and_tracing_off(world: World, page: str) -> None:
     text = words(open_page(page))
     assert "The Gemini key is missing" in text
     assert "Tracing is off" in text
+    assert "set LANGSMITH_API_KEY and LANGSMITH_TRACING" in text
+
+
+def test_wrong_agent_settings_are_explained(world: World) -> None:
+    change(world, tracing_on=False, tracing_problem="Set both or neither in .env.")
+    text = words(open_page("logs"))
+    assert "Tracing is off" in text
+    assert "Set both or neither in .env." in text
 
 
 def test_tracing_on_and_old_data_are_announced(world: World) -> None:
     change(world, service_date=date(2029, 12, 31))
     text = words(open_page("logs"))
-    assert "test-project" in text
+    assert "agent test-agent (local)" in text
     assert "These visits are for Monday 31 December, not tomorrow" in text
 
 

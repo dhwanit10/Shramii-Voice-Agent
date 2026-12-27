@@ -31,9 +31,10 @@ class SystemStatus:
     mongo: HealthStatus
     google_ready: bool
     tracing_on: bool
-    tracing_project: str
+    tracing_destination: str  # Such as "agent voice-agent (local)" or "project demo"
     service_date: date | None  # The date of the stored visits. None if there are none.
     expected_date: date  # Tomorrow in India
+    tracing_problem: str | None = None  # A wrong setting that keeps tracing off
 
     @property
     def is_out_of_date(self) -> bool:
@@ -106,9 +107,10 @@ def _check() -> SystemStatus:
         mongo=mongo_health,
         google_ready=settings.google_configured,
         tracing_on=settings.tracing_enabled,
-        tracing_project=settings.langsmith_project,
+        tracing_destination=settings.langsmith_destination,
         service_date=service_date,
         expected_date=seed.tomorrow(),
+        tracing_problem=settings.langsmith_agent_problem if settings.langsmith_tracing else None,
     )
 
 

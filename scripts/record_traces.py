@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 # Set before the app is imported, so this script can never open the main databases.
 os.environ["APP_ENV"] = "test"
 
-from langsmith import Client
+from langsmith import Client, agent_address
 from langsmith.run_trees import get_cached_client
 from langsmith.utils import LangSmithAuthError
 from pydantic import BaseModel, ValidationError
@@ -58,8 +58,14 @@ LangSmith tracing is not set up, so no trace was recorded.
 3. Add these lines to .env:
      LANGSMITH_TRACING=true
      LANGSMITH_API_KEY=<your key>
+   If your workspace lists agents, also add:
+     LANGSMITH_AGENT_ID=<the agent's ID, such as voice-agent>
+     LANGSMITH_AGENT_ENVIRONMENT=local
+   If it lists projects, add this instead:
      LANGSMITH_PROJECT=shramii-voice-agent
-4. Run this script again: python -m scripts.record_traces"""
+4. If your account is not in the default US region, set LANGSMITH_ENDPOINT to the API address of
+   your region, such as https://aws.api.smith.langchain.com.
+5. Run this script again: python -m scripts.record_traces"""
 
 SHARE_WARNING = """\
 WARNING: --share makes both traces public. Anyone with a link can read the whole trace without
@@ -189,7 +195,10 @@ def describe_langsmith_error(error: BaseException | None) -> str:
     if key_refused(error):
         return "LangSmith refused the API key. Check LANGSMITH_API_KEY and LANGSMITH_ENDPOINT."
     if getattr(error, "status_code", None) == 404:
-        return "LangSmith could not find the trace. It may have been deleted."
+        return (
+            "LangSmith could not find the agent, project or trace. Check the LANGSMITH_* settings, "
+            "and that it was not deleted."
+        )
     if getattr(error, "status_code", None) == 429:
         return "LangSmith's request limit was reached. Try again later."
     return f"LangSmith did not answer as expected ({type(error).__name__})."
@@ -214,8 +223,12 @@ async def wait_for(ask: Callable[[], Awaitable[str | None]]) -> str:
     raise TraceError(describe_langsmith_error(last_error))
 
 
-async def find_project(client: Client, project_name: str) -> str:
-    project = await client.aread_project(project_name=project_name)
+async def find_project(client: Client, settings: Settings) -> str:
+    """Return the ID of the project with the traces. Each agent environment has its own one."""
+    if settings.langsmith_agent:
+        agent = await client.sessions.resolve(**agent_address(*settings.langsmith_agent))
+        return agent.session_id
+    project = await client.aread_project(project_name=settings.langsmith_project)
     return str(project.id)
 
 
@@ -244,10 +257,10 @@ async def create_public_link(client: Client, project_id: str, run_id: str) -> st
 
 
 async def find_traces(
-    client: Client, project_name: str, traces: list[Trace], since: datetime
+    client: Client, settings: Settings, traces: list[Trace], since: datetime
 ) -> Recording:
     """Find the new traces and add their IDs and private links."""
-    project_id = await wait_for(partial(find_project, client, project_name))
+    project_id = await wait_for(partial(find_project, client, settings))
     for trace in traces:
         trace.run_id = await wait_for(partial(find_run, client, project_id, trace.name, since))
         trace.private_url = await wait_for(
@@ -330,6 +343,8 @@ def load_recording() -> Recording | None:
 
 def setup_problem(settings: Settings) -> str | None:
     """Return what must be set up before recording, or None if everything is ready."""
+    if settings.langsmith_agent_problem:
+        return settings.langsmith_agent_problem
     if not settings.tracing_enabled:
         return SETUP_STEPS
     if not settings.google_configured:
@@ -364,7 +379,7 @@ def record() -> Recording:
     traces = record_examples()
     client = get_cached_client()  # The client that LangChain and the runner also use.
     client.flush(timeout=FLUSH_SECONDS)
-    recording = asyncio.run(find_traces(client, settings.langsmith_project, traces, since))
+    recording = asyncio.run(find_traces(client, settings, traces, since))
     save_recording(recording)
     return recording
 
@@ -383,6 +398,7 @@ def share() -> Recording:
     client = Client(
         api_url=settings.langsmith_endpoint,
         api_key=settings.langsmith_api_key.get_secret_value(),
+        workspace_id=settings.langsmith_workspace_id,
     )
     asyncio.run(share_traces(client, recording))
     return recording

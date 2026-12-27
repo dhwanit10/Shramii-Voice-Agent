@@ -1,6 +1,9 @@
 """Application settings, read from environment variables and the .env file."""
 
+import logging
 import os
+import re
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,6 +12,8 @@ from psycopg.conninfo import make_conninfo
 from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+logger = logging.getLogger(__name__)
 
 AppEnv = Literal["main", "test"]
 
@@ -21,6 +26,12 @@ CONNECT_TIMEOUT_SECONDS = 3
 
 # The only database names this project may create, change or clear.
 DATABASE_NAMES: dict[AppEnv, str] = {"main": "shramii", "test": "shramii_test"}
+
+# The rules of LangSmith for an agent address (langsmith/address.py).
+AGENT_ID_PATTERN = re.compile(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+AGENT_ENVIRONMENTS = ("local", "development", "staging", "production")
+AGENT_VARIABLES = ("LANGSMITH_AGENT_ID", "LANGSMITH_AGENT_ENVIRONMENT")
+PROJECT_VARIABLES = ("LANGSMITH_PROJECT", "LANGCHAIN_PROJECT", "LANGCHAIN_SESSION")
 
 
 class ConfigError(RuntimeError):
@@ -63,6 +74,10 @@ class Settings(BaseSettings):
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = "shramii-voice-agent"
     langsmith_endpoint: str = "https://api.smith.langchain.com"
+    # For a workspace that is organised by agents. The pair replaces langsmith_project.
+    langsmith_agent_id: str | None = None
+    langsmith_agent_environment: str | None = None
+    langsmith_workspace_id: str | None = None  # Only for a key that can use several workspaces.
 
     @property
     def postgres_database(self) -> str:
@@ -82,7 +97,44 @@ class Settings(BaseSettings):
 
     @property
     def tracing_enabled(self) -> bool:
-        return self.langsmith_tracing and self.langsmith_configured
+        return (
+            self.langsmith_tracing
+            and self.langsmith_configured
+            and self.langsmith_agent_problem is None
+        )
+
+    @property
+    def langsmith_agent_problem(self) -> str | None:
+        """Why the agent settings cannot be used, or None. Tracing is then off, but calls work."""
+        agent_id, environment = self.langsmith_agent_id, self.langsmith_agent_environment
+        if not agent_id and not environment:
+            return None
+        if not agent_id or not environment:
+            present, missing = AGENT_VARIABLES if agent_id else reversed(AGENT_VARIABLES)
+            return f"{present} is set, but {missing} is not. Set both or neither in .env."
+        if not AGENT_ID_PATTERN.fullmatch(agent_id):
+            return (
+                "LANGSMITH_AGENT_ID must be 1 to 63 lowercase letters, digits or hyphens, "
+                "such as voice-agent."
+            )
+        if environment.lower() not in AGENT_ENVIRONMENTS:
+            return f"LANGSMITH_AGENT_ENVIRONMENT must be one of: {', '.join(AGENT_ENVIRONMENTS)}."
+        return None
+
+    @property
+    def langsmith_agent(self) -> tuple[str, str] | None:
+        """The agent ID and environment that receive the traces, or None to use the project."""
+        if self.langsmith_agent_problem or not self.langsmith_agent_id:
+            return None
+        return self.langsmith_agent_id, (self.langsmith_agent_environment or "").lower()
+
+    @property
+    def langsmith_destination(self) -> str:
+        """Where the traces go, in words for the UI."""
+        if self.langsmith_agent:
+            agent_id, environment = self.langsmith_agent
+            return f"agent {agent_id} ({environment})"
+        return f"project {self.langsmith_project}"
 
     def check_database_names(self) -> None:
         """Stop before touching any database that does not belong to this project."""
@@ -159,13 +211,39 @@ def export_langsmith_environment(settings: Settings | None = None) -> bool:
     Call this once at startup, before any LangChain code runs. Returns True if tracing is on.
     """
     settings = settings or get_settings()
-    if settings.langsmith_api_key is None or not settings.langsmith_tracing:
+    if settings.langsmith_tracing and settings.langsmith_agent_problem:
+        logger.warning("Tracing is off. %s", settings.langsmith_agent_problem)
+    if settings.langsmith_api_key is None or not settings.tracing_enabled:
         # Explicitly off, so LangChain does not try to send traces without a key.
         os.environ["LANGSMITH_TRACING"] = "false"
+        _forget_langsmith_values()
         return False
 
     os.environ["LANGSMITH_TRACING"] = "true"
     os.environ["LANGSMITH_API_KEY"] = settings.langsmith_api_key.get_secret_value()
-    os.environ["LANGSMITH_PROJECT"] = settings.langsmith_project
     os.environ["LANGSMITH_ENDPOINT"] = settings.langsmith_endpoint
+    if settings.langsmith_workspace_id:
+        os.environ["LANGSMITH_WORKSPACE_ID"] = settings.langsmith_workspace_id
+    # LangSmith records nothing if both an agent and a project are set, so remove the other one.
+    if settings.langsmith_agent:
+        values = dict(zip(AGENT_VARIABLES, settings.langsmith_agent, strict=True))
+        unused: tuple[str, ...] = PROJECT_VARIABLES
+    else:
+        values = {"LANGSMITH_PROJECT": settings.langsmith_project}
+        unused = AGENT_VARIABLES
+    for name in unused:
+        os.environ.pop(name, None)
+    os.environ.update(values)
+    _forget_langsmith_values()
     return True
+
+
+def _forget_langsmith_values() -> None:
+    """LangSmith remembers the variables it has read. Make it read them again.
+
+    If it is not imported yet, it has read nothing. Importing it here would slow the first page.
+    """
+    langsmith_utils = sys.modules.get("langsmith.utils")
+    if langsmith_utils:
+        langsmith_utils.get_env_var.cache_clear()
+        langsmith_utils.get_tracer_project.cache_clear()

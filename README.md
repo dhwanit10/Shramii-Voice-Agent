@@ -110,8 +110,10 @@ Stop with `docker compose down`. Add `-v` to also delete the Docker data.
 | `BATCH_PAUSE_SECONDS` | `2` | Wait after each batch call that uses Gemini |
 | `LANGSMITH_TRACING` | `false` | Set `true` to record traces |
 | `LANGSMITH_API_KEY` | empty | Your LangSmith key |
-| `LANGSMITH_PROJECT` | `shramii-voice-agent` | Project name in LangSmith |
-| `LANGSMITH_ENDPOINT` | `https://api.smith.langchain.com` | Change only for another region |
+| `LANGSMITH_PROJECT` | `shramii-voice-agent` | Project name, for a workspace that lists projects |
+| `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT` | empty | For a workspace that lists agents. Set both or neither. They replace `LANGSMITH_PROJECT` |
+| `LANGSMITH_WORKSPACE_ID` | empty | Only if your key can use several workspaces |
+| `LANGSMITH_ENDPOINT` | `https://api.smith.langchain.com` | API address of your region, for example `https://aws.api.smith.langchain.com` |
 
 ## Common problems
 
@@ -268,7 +270,18 @@ The app works without it. To turn it on:
 
 1. Create a key at <https://smith.langchain.com>.
 2. In `.env`, set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY=...`.
-3. Restart the app. The sidebar shows **Tracing: On**.
+3. If your workspace lists **agents**, also set the agent's ID and environment:
+
+   ```text
+   LANGSMITH_AGENT_ID=voice-agent
+   LANGSMITH_AGENT_ENVIRONMENT=local
+   ```
+
+   They replace `LANGSMITH_PROJECT`, which is then ignored. The environment is `local`, `development`, `staging` or `production`. If your workspace lists **projects**, leave both empty.
+4. If your account is not in the default US region, set `LANGSMITH_ENDPOINT`, for example `https://aws.api.smith.langchain.com`.
+5. Restart the app. The sidebar shows **Tracing: On**, and **Call a customer** shows where the traces go.
+
+Every step of a call carries the call ID as `thread_id`, so LangSmith shows a call as one thread. The other labels are the call ID, customer ID and model name, never a phone number or address.
 
 Traces include the graph steps, model calls, knowledge search and errors. They also contain the customer's words, so use mock data only.
 
@@ -283,7 +296,7 @@ It resets the `shramii_test` databases, makes two real scripted calls and writes
 - `Successful call C101 ...`: confirms, details extracted, technician assigned.
 - `Failed call C108 ...`: asks an unknown price, handed to a person.
 
-Calls made on **Call a customer** show as several traces instead, one for each input.
+Calls made on **Call a customer** show as several traces instead, one for each input, in one thread.
 
 **Share them.** Look at both traces first, then run:
 
