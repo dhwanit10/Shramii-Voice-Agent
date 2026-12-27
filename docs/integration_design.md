@@ -3,7 +3,8 @@
 This is a design, not built code: the project today runs a simulated call with mock data.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart": {"nodeSpacing": 150, "rankSpacing": 110, "wrappingWidth": 340}}}%%
+flowchart TD
     BP["Booking platform"]
     AG["Agent service (LangGraph)"]
     TEL["Telephony provider"]
@@ -11,14 +12,13 @@ flowchart LR
     MG[("MongoDB")]
     TEAM["Service team"]
 
-    BP -->|"booking created / appointment updated webhooks, POST /api/bookings/confirmations"| AG
-    AG -->|"GET /api/technicians/availability, PATCH /api/bookings/{id}"| BP
-    AG -->|"call completed / customer opted out webhooks"| BP
-    AG -->|"start call (provider API)"| TEL
+    BP -->|"POST /api/bookings/confirmations<br/>booking created, appointment updated"| AG
+    AG -->|"GET /api/technicians/availability<br/>PATCH /api/bookings/{id}<br/>call completed, customer opted out"| BP
+    AG -->|"start call"| TEL
     TEL -->|"POST /api/webhooks/call-status"| AG
-    AG -->|"bookings, call responses, graph state, outbox"| PG
-    AG -->|"transcripts, details, decision logs, handoff cases (via outbox)"| MG
-    AG -->|"POST /api/human-handoff, human handoff created webhook"| TEAM
+    AG -->|"bookings, replies,<br/>call state, outbox"| PG
+    PG -->|"outbox: transcripts,<br/>details, logs, cases"| MG
+    AG -->|"POST /api/human-handoff<br/>human handoff created"| TEAM
     TEAM -->|"PATCH /api/bookings/{id}"| BP
 ```
 
