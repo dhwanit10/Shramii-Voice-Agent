@@ -35,7 +35,7 @@ flowchart TD
     PG -- outbox --> MG[("MongoDB")]
 ```
 
-Every agent and tool can also go to `human_handoff` if it hits an error.
+Every agent and tool can also go to `human_handoff` if it hits an error. [docs/flow_diagram.md](docs/flow_diagram.md) shows every route and explains each step. It is made from the real graph with `python -m scripts.export_diagram`, so run that again after changing the workflow.
 
 **The main idea:** the LLM only interprets language. Python rules decide. PostgreSQL enforces.
 
@@ -272,14 +272,26 @@ The app works without it. To turn it on:
 
 Traces include the graph steps, model calls, knowledge search and errors. They also contain the customer's words, so use mock data only.
 
-**Record the two traces.** On **Call everyone**, click **Call all ten customers**, then **Reset and call**. Each scripted call becomes one trace:
+**Record the two traces.** This needs the Gemini key and tracing turned on:
 
-- `Call to C101`, the successful one: confirms, details extracted, technician assigned.
-- `Call to C108`, the failed one: asks an unknown price, handed to a person.
+```powershell
+python -m scripts.record_traces
+```
 
-A call made on **Call a customer** shows as several traces, one for each input, instead.
+It resets the `shramii_test` databases, makes two real scripted calls and writes their **private** links to `outputs/langsmith_traces.md`. Each call is one trace. The names end in a random ID:
 
-**Share them.** In LangSmith, open the project `shramii-voice-agent`, open the trace and use **Share** to create a public link. Anyone with the link can read it.
+- `Successful call C101 ...`: confirms, details extracted, technician assigned.
+- `Failed call C108 ...`: asks an unknown price, handed to a person.
+
+Calls made on **Call a customer** show as several traces instead, one for each input.
+
+**Share them.** Look at both traces first, then run:
+
+```powershell
+python -m scripts.record_traces --share
+```
+
+It makes those same two traces public and adds the public links to the file. It makes no new calls. Anyone with a link can read the whole trace. To undo this, open the trace in LangSmith, choose **Share** and turn the link off. Recording again does not make old traces private.
 
 Trace links: See [outputs/langsmith_traces.md](outputs/langsmith_traces.md).
 
@@ -344,6 +356,6 @@ data/     knowledge files and batch_script.json
 sql/      the two required queries
 scripts/  setup and utility commands
 tests/    automated tests
-docs/     integration design and demo script
+docs/     flow diagram, integration design and demo script
 outputs/  results and examples
 ```

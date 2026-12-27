@@ -6,7 +6,7 @@
 2. Start the app: `python -m streamlit run ui/main.py`.
 3. Open every page once, because the first load is slow: **Dashboard**, **Call a customer**, **Call everyone**, **Schedule**, **Cases for a person**, **Ask a question**, **Call logs**.
 4. On **Ask a question**, click **What are your working hours?**, then **Ask**. This builds the search index.
-5. Record the two traces: on **Call everyone**, click **Call all ten customers**, then **Reset and call**. Wait until all calls finish. In LangSmith, open `Call to C101` and `Call to C108` and keep each in a browser tab.
+5. Record the two traces: run `python -m scripts.record_traces`. Then open both private links from `outputs/langsmith_traces.md` and keep each in a browser tab. They are named `Successful call C101 ...` and `Failed call C108 ...`.
 6. Reset: in the sidebar, click **Reset demo data**, then **Delete and reset**. The traces stay in LangSmith.
 7. Prepare a terminal with these two commands typed but not run.
 
@@ -86,6 +86,6 @@
 
 ## 2:40–3:00 Traces and workflow
 
-**Click:** Switch to the LangSmith tab `Call to C101`, open its steps, then show `Call to C108`.
+**Click:** Switch to the LangSmith tab `Successful call C101 ...`, open its steps, then show `Failed call C108 ...`.
 
 **Say:** "These traces come from a scripted run I did earlier. The first ends with a technician assigned. The second searches, finds no price and hands over. LangGraph connects the calling, detail and decision agents, pausing for each reply and saving its state."
