@@ -10,7 +10,8 @@ SELECT
     v.appliance,
     v.problem,
     v.landmark,
-    v.status
+    v.status,
+    v.needs_human
 FROM shramii.technician_schedule AS s
 JOIN shramii.technicians AS t ON t.technician_id = s.technician_id
 JOIN shramii.visits AS v ON v.visit_id = s.visit_id
