@@ -1,0 +1,28 @@
+{
+  "project_id": "01a2b857-bc0f-7b26-b3cf-f0431a738894",
+  "recorded_at": "2026-12-27T16:40:46.479173Z",
+  "traces": [
+    {
+      "title": "Successful call",
+      "customer_id": "C101",
+      "about": "The customer confirms, the details are extracted and a technician is assigned.",
+      "name": "Successful call C101 ac027bfa",
+      "call_id": "call-63cd586635e9",
+      "run_id": "01a2b85f-e7a8-73c1-9cc7-172cb2c5d938",
+      "private_url": "https://aws.smith.langchain.com/o/785f47f6-53a0-4dc8-b059-4c80539a15c1/projects/p/01a2b857-bc0f-7b26-b3cf-f0431a738894/trace/01a2b85f-e7a8-73c1-9cc7-172cb2c5d938/run/01a2b85f-e7a8-73c1-9cc7-172cb2c5d938",
+      "public_url": null,
+      "share_started": false
+    },
+    {
+      "title": "Failed call",
+      "customer_id": "C108",
+      "about": "The customer asks for the compressor price. The knowledge base has no answer, so the call is handed to a person.",
+      "name": "Failed call C108 f7d7abab",
+      "call_id": "call-d737db494e32",
+      "run_id": "01a2b860-068f-7277-9626-312aa225562a",
+      "private_url": "https://aws.smith.langchain.com/o/785f47f6-53a0-4dc8-b059-4c80539a15c1/projects/p/01a2b857-bc0f-7b26-b3cf-f0431a738894/trace/01a2b860-068f-7277-9626-312aa225562a/run/01a2b860-068f-7277-9626-312aa225562a",
+      "public_url": null,
+      "share_started": false
+    }
+  ]
+}
