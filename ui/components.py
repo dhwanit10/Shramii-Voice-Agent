@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from html import escape
 from typing import Any, Literal
 
@@ -138,7 +138,7 @@ def kpi_card(label: str, value: object, note: str = "", tone: str | None = None)
 
 
 def status_chip(value: object, kind: theme.Kind = "visit") -> None:
-    """A labelled status. ``kind`` picks the list: visit, decision, case, place, step, sync."""
+    """A labelled status. ``kind`` picks the list: a name in ``theme.STYLES``."""
     st.html(chip_html(kind, value), width="content")
 
 
@@ -234,12 +234,16 @@ def call_transcript(
 
 
 def dialler(
-    key: str = "main", disabled: bool = False, hints: Mapping[str, str] | None = None
+    key: str = "main",
+    disabled: bool = False,
+    hints: Mapping[str, str] | None = None,
+    on_press: Callable[[str], None] | None = None,
 ) -> str | None:
     """A phone keypad made of real buttons. Returns the key pressed in this run, or None.
 
     ``hints`` are the small words under the digits. Button keys are ``dial-<key>-<digit>``,
-    with ``star`` and ``hash`` for the last two.
+    with ``star`` and ``hash`` for the last two. ``on_press`` gets the digit before the page
+    is drawn again.
     """
     words = {"1": "Confirm", "2": "Cancel", "3": "Reschedule"} if hints is None else hints
     names = {"*": "star", "#": "hash"}
@@ -249,9 +253,42 @@ def dialler(
             shown = f"\\{digit}" if digit in names else digit
             label = f"**{shown}** {words[digit]}" if words.get(digit) else f"**{shown}**"
             button_key = f"dial-{key}-{names.get(digit, digit)}"
-            if st.button(label, key=button_key, disabled=disabled, width="stretch"):
+            if st.button(
+                label,
+                key=button_key,
+                disabled=disabled,
+                width="stretch",
+                on_click=on_press,
+                args=(digit,) if on_press else None,
+            ):
                 pressed = digit
     return pressed
+
+
+def speak(text: str, line_id: str) -> None:
+    """Read one agent reply aloud with the browser's own voice.
+
+    ``line_id`` names the reply, so a redraw of the page does not read it again. An empty text
+    stops the voice. A browser without speech stays silent, and the page works as usual.
+    """
+    language = "hi-IN" if _DEVANAGARI.search(text) else "en-IN"
+    # Escaping every "<" means customer words can never close the script element.
+    data = json.dumps({"id": line_id, "text": text, "lang": language}).replace("<", "\\u003c")
+    st.html(
+        f"""<script>(() => {{ try {{
+          const line = {data};
+          if (window.shSpoken === line.id) return;
+          window.shSpoken = line.id;
+          speechSynthesis.cancel();
+          if (!line.text) return;
+          const words = new SpeechSynthesisUtterance(line.text);
+          words.lang = line.lang;
+          const voice = speechSynthesis.getVoices().find((v) => v.lang === line.lang);
+          if (voice) words.voice = voice;
+          speechSynthesis.speak(words);
+        }} catch (error) {{ console.warn("Speech is not available", error); }} }})();</script>""",
+        unsafe_allow_javascript=True,
+    )
 
 
 # --------------------------------------------------------------------------- schedule
@@ -412,7 +449,7 @@ def execution_timeline(steps: Sequence[Row]) -> None:
     """Graph steps in the order they ran. Failed steps start open.
 
     Each step: ``node``, ``state`` (done, running, waiting, skipped, failed), and
-    optionally ``duration_ms``, ``note``, ``input``, ``output``, ``error``.
+    optionally ``duration_ms``, ``note``, ``input``, ``output``, ``state_change``, ``error``.
     """
     if not steps:
         empty_state("Nothing has run yet", "Start a call to see each step the agents take.")
@@ -432,8 +469,12 @@ def execution_timeline(steps: Sequence[Row]) -> None:
         error = f'<div class="sh-err">{_text(step["error"])}</div>' if step.get("error") else ""
         blocks = "".join(
             f"<div><h3>{title}</h3>{_json_html(step[name], 240)}</div>"
-            for name, title in (("input", "Input"), ("output", "Output"))
-            if step.get(name) is not None
+            for name, title in (
+                ("input", "Input"),
+                ("output", "Output"),
+                ("state_change", "What changed"),
+            )
+            if step.get(name)
         )
         body = error + (f'<div class="sh-io">{blocks}</div>' if blocks else "")
         opened = " open" if step.get("error") else ""
@@ -444,6 +485,33 @@ def execution_timeline(steps: Sequence[Row]) -> None:
         )
         rows.append(f'<li class="sh-step sh-t-{style.tone}{still_open}">{inner}</li>')
     st.html(f'<ol class="sh-panel sh-steps">{"".join(rows)}</ol>')
+
+
+def info_panel(
+    title: str,
+    chips: Sequence[tuple[theme.Kind, object]] = (),
+    body: object = "",
+    facts: Sequence[tuple[str, object]] = (),
+) -> None:
+    """A titled panel: chips, then one sentence, then labelled facts. Used for a decision."""
+    labels = "".join(
+        chip_html(kind, value, solid=value == "urgent") for kind, value in chips if value
+    )
+    labels = f'<div class="sh-chips">{labels}</div>' if labels else ""
+    text = f"<p>{_text(body)}</p>" if body else ""
+    st.html(
+        f'<section class="sh-panel sh-info-panel"><h3>{_text(title)}</h3>{labels}{text}'
+        f"{_facts(facts) if facts else ''}</section>"
+    )
+
+
+def status_list(rows: Sequence[tuple[str, theme.Kind, object]], title: str = "") -> None:
+    """Short labelled statuses, such as the connections in the sidebar."""
+    head = f"<h2>{_text(title)}</h2>" if title else ""
+    body = "".join(
+        f"<dt>{_text(name)}</dt><dd>{chip_html(kind, value)}</dd>" for name, kind, value in rows
+    )
+    st.html(f'<div class="sh-status-list">{head}<dl>{body}</dl></div>')
 
 
 def json_panel(data: object, title: str = "", height: int = 360) -> None:
@@ -510,13 +578,17 @@ def empty_state(title: str, body: str = "") -> None:
 
 
 def data_table(
-    rows: Sequence[Row], columns: Mapping[str, str], kinds: Mapping[str, theme.Kind] | None = None
+    rows: Sequence[Row],
+    columns: Mapping[str, str],
+    kinds: Mapping[str, theme.Kind] | None = None,
+    missing: str = "Not given",
 ) -> None:
     """A read-only table. ``columns`` maps row key to heading; ``kinds`` turns keys into chips."""
     if not rows:
         empty_state("Nothing to show", "No rows match. Change the filters or load data.")
         return
     chips = kinds or {}
+    blank = f'<span class="sh-quiet">{_text(missing)}</span>'
 
     def cell(row: Row, name: str) -> str:
         value = row.get(name)
@@ -524,7 +596,7 @@ def data_table(
             return chip_html(chips[name], value, solid=value == "urgent")
         if isinstance(value, bool):
             return "Yes" if value else "No"
-        return _text(theme.slot_label(value) if name == "slot" else value, _NOT_GIVEN)
+        return _text(theme.slot_label(value) if name == "slot" else value, blank)
 
     def size(row: Row, name: str) -> str:
         if name == "slot":

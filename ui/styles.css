@@ -245,6 +245,20 @@ li.sh-step { position: relative; padding: 0 0 0 26px; }
 .sh-jsonbox { padding: 14px 16px 16px; }
 [data-testid="stHtml"] .sh-jsonbox h3 { font-size: 1rem; font-weight: 600; margin-bottom: 8px; }
 
+/* Streamlit's own hint covers the typed text on narrow screens. The placeholder says it instead. */
+[data-testid="InputInstructions"] { display: none; }
+
+/* ---------- Titled panel and status list ---------- */
+.sh-info-panel { display: grid; gap: 8px; padding: 14px 16px 16px; }
+[data-testid="stHtml"] .sh-info-panel h3 { font-size: 1rem; font-weight: 600; }
+.sh-info-panel p { max-width: 72ch; overflow-wrap: anywhere; white-space: pre-line; }
+[data-testid="stHtml"] .sh-status-list h2 { font-size: 0.875rem; font-weight: 600; margin-bottom: 8px; }
+.sh-status-list dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; }
+.sh-status-list dt { font-size: 0.875rem; color: var(--sh-ink-2); }
+
+/* A live part keeps its brightness while it refreshes, so it does not flicker. */
+[class*="st-key-live-"] [data-stale="true"] { opacity: 1 !important; transition: none !important; }
+
 /* ---------- Sources ---------- */
 .sh-sources li { padding: 14px 20px; }
 .sh-sources li + li { border-top: 1px solid var(--sh-line-soft); }

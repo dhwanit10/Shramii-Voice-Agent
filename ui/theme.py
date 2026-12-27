@@ -66,7 +66,7 @@ class Style(NamedTuple):
     tone: str
 
 
-Kind = Literal["visit", "decision", "priority", "case", "place", "step", "sync"]
+Kind = Literal["visit", "decision", "priority", "case", "place", "step", "sync", "batch", "system"]
 
 VISIT_STATUS: Final[dict[str, Style]] = {
     "pending_confirmation": Style("Not confirmed yet", "slate"),
@@ -123,6 +123,26 @@ SYNC_STATE: Final[dict[str, Style]] = {
     "synced": Style("Synced", "slate"),
 }
 
+# One customer while all customers are being called.
+BATCH_STATE: Final[dict[str, Style]] = {
+    "waiting": Style("Not called yet", "slate"),
+    "running": Style("On the call", "blue"),
+    "done": Style("Finished", "green"),
+    "failed": Style("Failed", "red"),
+}
+
+SYSTEM_STATE: Final[dict[str, Style]] = {
+    "connected": Style("Connected", "green"),
+    "down": Style("Not connected", "red"),
+    "ready": Style("Ready", "green"),
+    "not_built": Style("Not built yet", "slate"),
+    "no_key": Style("No key", "yellow"),
+    "on": Style("On", "green"),
+    "off": Style("Off", "slate"),
+    "answered": Style("Answered", "green"),
+    "handed_over": Style("Would go to a person", "orange"),
+}
+
 STYLES: Final[dict[str, dict[str, Style]]] = {
     "visit": VISIT_STATUS,
     "decision": DECISION,
@@ -131,6 +151,8 @@ STYLES: Final[dict[str, dict[str, Style]]] = {
     "place": PLACE_STATE,
     "step": STEP_STATE,
     "sync": SYNC_STATE,
+    "batch": BATCH_STATE,
+    "system": SYSTEM_STATE,
 }
 
 INTENT_LABELS: Final[dict[str, str]] = {
