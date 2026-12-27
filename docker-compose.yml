@@ -1,0 +1,62 @@
+# Full local setup: app, PostgreSQL and MongoDB. Start with: docker compose up --build
+# The database ports are open only on this computer. The password is for these demo containers only.
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local_demo_only
+      POSTGRES_DB: shramii
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shramii"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mongo:
+    image: mongo:8
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    # Supplies the Gemini and LangSmith keys. The app also starts without this file.
+    env_file:
+      - path: .env
+        required: false
+    # These values win over .env, so the container never uses your local or Atlas databases.
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local_demo_only
+      POSTGRES_DB: shramii
+      POSTGRES_SSLMODE: disable
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB: shramii
+    volumes:
+      - chroma_data:/app/chroma_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  mongo_data:
+  chroma_data:

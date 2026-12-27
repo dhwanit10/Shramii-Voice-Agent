@@ -1,0 +1,30 @@
+[project]
+name = "shramii-voice-agent"
+version = "0.1.0"
+description = "Voice-calling agent simulation for a home appliance repair company"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["."]
+plugins = ["pydantic.mypy"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+# Live tests are skipped by default. Run them with: pytest -m live
+addopts = "-m 'not live'"
+markers = ["live: calls the real Gemini API and needs GOOGLE_API_KEY"]

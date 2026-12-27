@@ -1,0 +1,21 @@
+# Secrets and private files
+.env
+.env.*
+!.env.example
+document/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local data and logs
+chroma_db/
+logs/
+*.log
+
+# Streamlit secrets
+.streamlit/secrets.toml
