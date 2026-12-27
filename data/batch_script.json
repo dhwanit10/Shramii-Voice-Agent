@@ -1,0 +1,72 @@
+[
+  {
+    "customer_id": "C101",
+    "about": "Confirms and gives clear details in English",
+    "inputs": [
+      {"type": "dtmf", "value": "1"},
+      {"type": "speech", "value": "My fridge is not cooling properly. The house is near Navrangpura bus stand."}
+    ]
+  },
+  {
+    "customer_id": "C102",
+    "about": "Cancels with a key, so C111 gets the place",
+    "inputs": [{"type": "dtmf", "value": "2"}]
+  },
+  {
+    "customer_id": "C103",
+    "about": "Moves to the afternoon in Hinglish, so C113 gets the old place",
+    "inputs": [
+      {"type": "dtmf", "value": "3"},
+      {"type": "speech", "value": "Microwave garam nahi kar raha hai. Ghar Maninagar railway station ke paas hai. Afternoon mein technician bhej dijiye."}
+    ]
+  },
+  {
+    "customer_id": "C104",
+    "about": "Reports danger, so a person takes over at once",
+    "inputs": [
+      {"type": "dtmf", "value": "1"},
+      {"type": "speech", "value": "A burning smell is coming from my washing machine."}
+    ]
+  },
+  {
+    "customer_id": "C105",
+    "about": "Presses a wrong key, then confirms and gives details in Hindi",
+    "inputs": [
+      {"type": "dtmf", "value": "7"},
+      {"type": "dtmf", "value": "1"},
+      {"type": "speech", "value": "एसी ठंडा नहीं कर रहा है। मेरा घर हनुमान मंदिर के पास है।"}
+    ]
+  },
+  {
+    "customer_id": "C106",
+    "about": "Does not answer",
+    "inputs": [{"type": "no_answer"}]
+  },
+  {
+    "customer_id": "C107",
+    "about": "Wants a full time, then accepts the offered one, so C112 gets the old place",
+    "inputs": [
+      {"type": "dtmf", "value": "3"},
+      {"type": "speech", "value": "Water is leaking from my RO purifier. I live near the Bopal lake. Please come between 9 and 11 in the morning."},
+      {"type": "speech", "value": "Okay, 4 to 6 in the evening works for me."}
+    ]
+  },
+  {
+    "customer_id": "C108",
+    "about": "Confirms, then asks a price that is not in the price list",
+    "inputs": [
+      {"type": "dtmf", "value": "1"},
+      {"type": "speech", "value": "How much does compressor replacement cost?"}
+    ]
+  },
+  {
+    "customer_id": "C109",
+    "about": "Gives an unclear time",
+    "inputs": [{"type": "speech", "value": "Come sometime after lunch, maybe."}]
+  },
+  {
+    "customer_id": "C110",
+    "about": "Asks for no more calls",
+    "inputs": [{"type": "speech", "value": "Do not call me again."}]
+  }
+]

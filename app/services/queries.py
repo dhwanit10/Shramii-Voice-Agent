@@ -189,6 +189,24 @@ def waiting_list_rows(*, connection: Connection | None = None) -> list[dict[str,
         return _dicts(rows.mappings())
 
 
+def list_calls(limit: int = 50, *, connection: Connection | None = None) -> list[dict[str, Any]]:
+    """Return the finished calls, newest first. This works when MongoDB is down."""
+    with use_transaction(connection) as db:
+        rows = db.execute(
+            text("""
+                SELECT o.call_id, c.customer_id, c.full_name AS customer_name,
+                       o.document ->> 'decision' AS decision, o.document ->> 'reason' AS reason,
+                       o.updated_at AS finished_at
+                FROM mongo_outbox o
+                JOIN customers c ON c.customer_id = o.document ->> 'customer_id'
+                WHERE o.collection = :collection
+                ORDER BY o.updated_at DESC, o.outbox_id DESC LIMIT :limit
+            """),
+            {"collection": MongoCollection.AGENT_DECISION_LOGS.value, "limit": limit},
+        )
+        return _dicts(rows.mappings())
+
+
 def service_date_status(*, connection: Connection | None = None) -> dict[str, Any]:
     """Compare the stored service date with tomorrow in India. It is None without any visits."""
     with use_transaction(connection) as db:

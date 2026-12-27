@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from psycopg.conninfo import make_conninfo
-from pydantic import SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     google_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_embedding_model: str = "gemini-embedding-2"
+
+    # Pause after each batch call that uses Gemini, for keys with a low limit per minute.
+    batch_pause_seconds: float = Field(default=2, ge=0, le=60)
 
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None

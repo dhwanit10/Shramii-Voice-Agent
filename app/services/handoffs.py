@@ -227,11 +227,13 @@ def save_decision_log(
     extracted_details: dict[str, Any] | None,
     execution_logs: list[dict[str, Any]],
     handoff: HandoffCase | None = None,
+    call_status: str | None = None,
 ) -> None:
     """Save the complete record of one call: what was said, understood, decided and done."""
     document = {
         **decision.model_dump(),
         "visit_id": visit_id,
+        "call_status": call_status,
         "transcript": transcript,
         "extracted_details": extracted_details,
         # The case status is left out, because it changes later in human_handoff_cases.
@@ -241,3 +243,25 @@ def save_decision_log(
         "execution_logs": execution_logs,
     }
     outbox.save_document(connection, MongoCollection.AGENT_DECISION_LOGS, call_id, document)
+
+
+def get_call_log(call_id: str) -> Document | None:
+    """Return the saved decision log. If MongoDB is behind or down, read it from PostgreSQL."""
+    with use_transaction(None) as db:
+        row = db.execute(
+            text("""
+                SELECT document, delivered_at IS NULL AS sync_pending FROM mongo_outbox
+                WHERE collection = :collection AND call_id = :call_id
+            """),
+            {"collection": MongoCollection.AGENT_DECISION_LOGS.value, "call_id": call_id},
+        ).one_or_none()
+    if row is None:
+        return None
+    if not row.sync_pending:
+        try:
+            saved = mongo.get_document(MongoCollection.AGENT_DECISION_LOGS, call_id)
+        except (ConfigError, DatabaseUnavailableError):
+            saved = None
+        if saved is not None:
+            return saved
+    return {"call_id": call_id, **_with_dates(row.document)}
