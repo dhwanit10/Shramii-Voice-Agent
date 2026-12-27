@@ -83,7 +83,35 @@ _DANGER = _any_of(
     r"पिघल[\u0900-\u097f]*",
     r"गैस(?: [\u0900-\u097f]+){0,3} (?:लीक|रिस|बदबू|गंध|स्मेल|निकल)[\u0900-\u097f]*",
     r"(?:लीक|बदबू|गंध|स्मेल) (?:[\u0900-\u097f]+ ){0,3}गैस",
+    r"(?:damkal|दमकल) (?:ko |को )?(?:bula|bhej|बुला|भेज)[\w\u0900-\u097f]*",
 )
+
+# Landmarks that contain a danger word. Only the phrase itself is ignored, so "smoke near the fire
+# station" is still danger. "Call the fire brigade" is not a landmark, so it is danger too.
+_FIRE_BRIGADE = r"(?:fire brig\w*|फायर ब्रि?गेड)"
+_BESIDE = (
+    r"(?:office|station|building|quarters?|colony|road|chowk|near|side"
+    r"|(?:(?:ke|ki|ka) )?(?:pass?|paas|sa+mne|pee?che|pichh?e|bagal|najdee?k|nazdee?k)"
+    r"|(?:(?:के|की|का) )?(?:पास|सामने|पीछे|बगल|नजदीक)|ऑफिस|दफ्तर|स्टेशन|रोड|चौक|कॉलोनी)"
+)
+_FIRE_PLACE = _any_of(
+    r"(?<!on )(?<!caught )(?<!call )(?<!call the )"
+    r"fire (?:station|department|office)(?! (?:ko|bula\w*)\b)",
+    rf"{_FIRE_BRIGADE} {_BESIDE}",
+    rf"(?:near|beside|behind|opposite|opp|next to|in front of|landmark(?: is| hai)?)"
+    rf"(?: the| a)? {_FIRE_BRIGADE}",
+    r"फायर (?:स्टेशन|ऑफिस|दफ्तर)(?! (?:को|बुला))",
+)
+
+# "phat gaya" means both burst and torn. Only things that are harmless when they burst or tear are
+# ignored. "pipe phat gaya" alone stays danger, because it could be a gas pipe.
+_HARMLESS_TEAR = _any_of(
+    r"(?:(?:pa+ni|water|drain\w*) (?:k[ai] |wal[ai] )?(?:pipe|hose|nali)|kapd[ae]|rubber|gasket)"
+    r" (?:phat|fat) ?(?:ga[iy]\w*|raha|jayega)",
+    r"(?:(?:पानी|वॉटर|वाटर|ड्रेन) (?:का |की |वाला |वाली )?(?:पाइप|नली)|कपडे|कपडा|रबर|गैस्केट)"
+    r" फट(?: [\u0900-\u097f]+)?",
+)
+_GAS = _any_of("gas", "गैस")
 
 # --- Do not call -----------------------------------------------------------------------------
 
@@ -149,6 +177,10 @@ _PARTS = re.compile(r"[.,;:!?।|\n]+|\s-+\s|\b(?:and|aur|because|kyunki)\b|\s�
 
 def is_danger(text: str) -> bool:
     """True if the customer may be describing burning, smoke, sparks, shock, fire or a gas leak."""
+    # Punctuation is kept here, so "There is a fire. Station Road" is not read as "fire station".
+    text = _FIRE_PLACE.sub(" ", " ".join(normalise(text).split()))
+    if not _GAS.search(text):
+        text = _HARMLESS_TEAR.sub(" ", text)
     return _DANGER.search(_words(text)) is not None
 
 
