@@ -1,9 +1,9 @@
 # Integration design: voice agent and booking platform
 
-This is a design, not built code: the project today runs a simulated call with mock data.
+This is a design. The project today runs simulated calls on mock data, with the workflow, both databases, the outbox and saved call state already built. The APIs, webhooks and telephony are still to add.
 
 ```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 150, "rankSpacing": 110, "wrappingWidth": 340}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 150, "rankSpacing": 90, "wrappingWidth": 340}}}%%
 flowchart TD
     BP["Booking platform"]
     AG["Agent service (LangGraph)"]
@@ -22,27 +22,19 @@ flowchart TD
     TEAM -->|"PATCH /api/bookings/{id}"| BP
 ```
 
-**Already in the project:** the LangGraph workflow, outbox, unique slot indexes, unique `(call_id, turn)`, saved graph state and the do-not-call flag. **To add:** the HTTP APIs, webhooks, telephony, call retries and calling hours.
+If the platform refuses a slot, the customer is never told it is booked.
 
-## One call, end to end
-
-1. The platform creates a booking and asks the agent to confirm it.
-2. The agent checks the do-not-call flag, then asks the telephony provider to call.
-3. The customer confirms, cancels or reschedules, then gives the repair details.
-4. The agent checks availability and updates the booking. If the platform refuses the slot, the customer is not told it is booked.
-5. The agent reports the outcome. Unclear or urgent cases go to the service team.
-
-## APIs (to add)
+## APIs
 
 | API | Served by | Purpose | Key fields |
 |---|---|---|---|
-| `POST /api/bookings/confirmations` | Agent | Ask for a confirmation call | `booking_id`, `customer_id`, `phone`, `service_date`, `slot` |
-| `GET /api/technicians/availability` | Platform | Find free places | query `date`, `slot`; returns `technician_id` |
-| `PATCH /api/bookings/{id}` | Platform | Confirm, cancel or move a visit | `status`, `slot`, `technician_id`, `call_id` |
-| `POST /api/webhooks/call-status` | Agent | Receive call progress and key presses | `call_id`, `status`, `digits`, `event_id` |
-| `POST /api/human-handoff` | Service team | Open a case for a person | `call_id`, `customer_id`, `priority`, `reason`, `transcript` |
+| `POST /api/bookings/confirmations` | Agent | Ask for a confirmation call | `booking_id`, `phone`, `service_date`, `slot` |
+| `GET /api/technicians/availability` | Platform | Find free places | `date`, `slot`; returns `technician_id` |
+| `PATCH /api/bookings/{id}` | Platform | Confirm, cancel or move a visit | `status`, `slot`, `technician_id` |
+| `POST /api/webhooks/call-status` | Agent | Receive call progress and keys | `call_id`, `status`, `digits` |
+| `POST /api/human-handoff` | Service team | Open a case for a person | `call_id`, `priority`, `reason`, `transcript` |
 
-## Webhooks (to add)
+## Webhooks
 
 | Event | Direction | Effect |
 |---|---|---|
@@ -52,26 +44,23 @@ flowchart TD
 | Customer opted out | Agent to platform | Block automated calls everywhere |
 | Human handoff created | Agent to team | Alert staff, urgent cases first |
 
-Each webhook is signed, and the receiver checks the signature. Each carries an `event_id`; a repeated event is ignored.
+Webhooks are signed. Each carries an `event_id`, so a repeated event is ignored.
 
-## Data ownership
+## Databases
 
-The booking platform is the source of truth for customers, bookings and technicians. The agent keeps a working copy and owns the call data.
-
-| Store | Names | Holds |
-|---|---|---|
-| PostgreSQL (`shramii`) | `customers`, `technicians`, `visits`, `technician_schedule` | Working copy of bookings |
-| PostgreSQL (`shramii`) | `waiting_list`, `call_responses`, `mongo_outbox` | Agent's own records |
-| PostgreSQL | LangGraph checkpoint tables | Saved state of each call |
-| MongoDB | `call_transcripts`, `extracted_details`, `agent_decision_logs`, `human_handoff_cases` | One document per call |
+- **Booking platform:** owns customers, bookings and technicians. The agent keeps a working copy.
+- **PostgreSQL:** bookings, technician schedule, waiting list, customer replies, outbox and saved call state.
+- **MongoDB:** transcripts, extracted details, decision logs and human handoff cases, one document per call.
 
 ## Failure handling
 
-- **Retries:** exponential backoff, for temporary errors only (timeouts, 429, 5xx). *To add for platform and telephony calls; model calls already retry once.*
-- **Idempotency keys:** every write sends one, such as `call_id` plus action. *To add;* replies are already unique per `(call_id, turn)`.
-- **Duplicate bookings:** unique indexes allow one active visit per technician slot and one place per visit. *Exists.*
-- **Workflow state:** saved per `call_id`, so a call resumes after a restart. *Exists.*
-- **No answer:** recorded and the visit stays pending (*exists*). *To add:* a retry limit and allowed calling hours.
-- **Human handoff:** unclear or urgent cases go to a person, with the transcript. *Exists;* team delivery is to add.
-- **Opt-out:** `do_not_call` is checked before a call (*exists*) and synced with the platform (*to add*).
-- **MongoDB unavailable:** documents wait in the outbox and are sent later. *Exists.*
+| Problem | Answer | Status |
+|---|---|---|
+| Temporary API error | Retry with exponential backoff, only for timeouts, 429 and 5xx | Model calls retry once; rest to add |
+| Repeated request | An idempotency key (`call_id` plus action) on every write | Replies are unique; rest to add |
+| Double booking | Unique indexes: one active visit per technician and slot | Exists |
+| Restart during a call | The workflow state is saved per `call_id`, so the call resumes | Exists |
+| No answer | Recorded, and the visit stays pending; then limited retries in calling hours | Retries to add |
+| Unclear or urgent case | Human handoff with the transcript | Exists; team delivery to add |
+| Opt-out | `do_not_call` is checked before every call and synced to the platform | Sync to add |
+| MongoDB is down | Documents wait in the outbox and are sent later | Exists |

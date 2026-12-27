@@ -88,6 +88,9 @@ Use the code font for JSON only.
 - **Timeline:** filled dot is finished, ring is not. Failed steps start open.
 - **Tables:** `data_table` for reading, with `kinds` turning codes into chips. Use
   `st.dataframe` only when people need to sort or export.
+- **Decision panel:** `info_panel` shows chips, then one sentence, then labelled facts.
+- **Connections:** `status_list` for short labelled statuses, as in the sidebar.
+- **Voice:** `speak` reads one agent reply aloud, only when the user has switched it on.
 - **Empty and error states:** every list and chart has one.
 
 ## Charts
