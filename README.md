@@ -339,9 +339,21 @@ Actual results: See [outputs/test_report.md](outputs/test_report.md).
 
 [outputs/training_examples.jsonl](outputs/training_examples.jsonl) holds 10 examples that turn Hindi or English replies into the JSON format. They are **illustrative only**. No model was trained or fine-tuned with them.
 
-## Demo and integration design
+## Integration design
 
-To give a demo, follow [docs/demo_script.md](docs/demo_script.md) (3 minutes). [docs/integration_design.md](docs/integration_design.md) shows how this would plug into a booking platform (design only, not built).
+[docs/integration_design.md](docs/integration_design.md) shows how this would plug into a booking platform (design only, not built).
+
+## Deliverables
+
+| Artifact | Location |
+|---|---|
+| Code repository & setup steps | [README.md](README.md) |
+| LangSmith traces (1 success, 1 failed) | [outputs/langsmith_traces.md](outputs/langsmith_traces.md) |
+| LangGraph flow diagram | [docs/flow_diagram.md](docs/flow_diagram.md) |
+| 1-page integration design | [docs/integration_design.md](docs/integration_design.md) |
+| 8 test case results | [outputs/test_report.md](outputs/test_report.md) |
+| 10 JSONL training examples | [outputs/training_examples.jsonl](outputs/training_examples.jsonl) |
+| SQL & MongoDB queries | [sql/tomorrow_schedule.sql](sql/tomorrow_schedule.sql) and [sql/human_cases.md](sql/human_cases.md) |
 
 ## Limitations
 
@@ -369,6 +381,6 @@ data/     knowledge files and batch_script.json
 sql/      the two required queries
 scripts/  setup and utility commands
 tests/    automated tests
-docs/     flow diagram, integration design and demo script
+docs/     flow diagram and integration design
 outputs/  results and examples
 ```
