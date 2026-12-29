@@ -2,10 +2,9 @@
 
 A small AI agent that "calls" a customer, confirms tomorrow's repair visit, collects details and decides what happens next. The calls are **simulated** in a web page. No real phone rings, and all people and prices are made up.
 
-<video src="public/ShramiiVideo.mp4" controls width="100%">
-  Your browser does not support embedded video. <a href="public/ShramiiVideo.mp4">Watch ShramiiVideo.mp4</a>.
-</video>
+https://github.com/user-attachments/assets/b8f92e67-3ba8-4940-bded-80fc8625017c
 
+Youtube link - <a href="https://youtu.be/iNolfgVMosY"> click </a>
 ## The problem
 
 A home appliance repair service has 10 visits booked for tomorrow, 3 technicians and 4 customers on a waiting list. It wants to confirm each visit by phone, so technicians do not reach locked or unready homes.
